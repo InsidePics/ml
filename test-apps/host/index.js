@@ -17,12 +17,12 @@ function App() {
     const out = new File(Paths.document, 'api-results.json');
     const progress = new File(Paths.document, 'api-progress.json');
     if (out.exists) out.delete();
-    const report = (results, running) => {
-      progress.write(JSON.stringify({ running, results }));
+    const report = async (results, running) => {
+      await progress.write(JSON.stringify({ running, results }));
       setStatus(`running: ${running}`);
     };
-    runAll(report).then((results) => {
-      out.write(JSON.stringify(results));
+    runAll(report).then(async (results) => {
+      await out.write(JSON.stringify(results));
       // One line each for scripts/test-api-android.sh, which reads logcat (a
       // release app's files are not readable from adb).
       for (const result of results)

@@ -4,8 +4,7 @@ import Vision
 
 /// Apple's on-device intelligence on an Expo image handle (`SharedRef<UIImage>`,
 /// from expo-image-manipulator or any module that makes one): Vision, plus
-/// Foundation Models, SpeechAnalyzer and Image Playground, which take text
-/// or audio.
+/// Foundation Models and SpeechAnalyzer, which take text or audio.
 public class ExpoAppleIntelligenceModule: Module {
   public func definition() -> ModuleDefinition {
     Name("ExpoAppleIntelligence")
@@ -180,25 +179,24 @@ public class ExpoAppleIntelligenceModule: Module {
       }
     }
 
+    AsyncFunction("generateTextFromImage") {
+      (image: SharedRef<UIImage>, prompt: String, systemPrompt: String?, promise: Promise) in
+      guard #available(iOS 26.0, *) else { return promise.resolve(nil) }
+      guard let cgImage = VisionHelpers.upright(image.ref) else {
+        return promise.reject("ERR_IMAGE", "The image has no pixels to read")
+      }
+      Task {
+        let result = await VisionModern.generateText(prompt: prompt, image: cgImage, systemPrompt: systemPrompt)
+        promise.resolve(result)
+      }
+    }
+
     // MARK: - Speech Transcription (iOS 26+)
 
     AsyncFunction("transcribeAudio") { (audioPath: String, locale: String?, promise: Promise) in
       if #available(iOS 26.0, *) {
         Task {
           let result = await VisionModern.transcribeAudio(audioPath: audioPath, locale: locale)
-          promise.resolve(result)
-        }
-      } else {
-        promise.resolve(nil)
-      }
-    }
-
-    // MARK: - Image Generation (iOS 18.4+)
-
-    AsyncFunction("generateImage") { (prompt: String, style: String?, promise: Promise) in
-      if #available(iOS 18.4, *) {
-        Task {
-          let result = await VisionModern.generateImage(prompt: prompt, style: style)
           promise.resolve(result)
         }
       } else {

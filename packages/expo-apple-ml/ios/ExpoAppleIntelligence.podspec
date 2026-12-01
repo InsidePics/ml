@@ -21,7 +21,7 @@ Pod::Spec.new do |s|
   s.dependency 'ExpoModulesCore'
 
   s.frameworks = 'Vision'
-  s.weak_frameworks = 'FoundationModels', 'Speech', 'AVFAudio', 'ImagePlayground'
+  s.weak_frameworks = 'FoundationModels', 'Speech', 'AVFAudio'
 
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',

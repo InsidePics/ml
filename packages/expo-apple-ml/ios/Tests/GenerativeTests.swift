@@ -2,7 +2,7 @@ import XCTest
 import Vision
 @testable import ExpoAppleIntelligence
 
-/// Foundation Models, speech and image generation: a device with Apple Intelligence.
+/// Foundation Models (text and image prompts) and speech: a device with Apple Intelligence.
 final class GenerativeTests: VisionTestCase {
 
   // MARK: - Foundation Models (iOS 26+)
@@ -63,6 +63,32 @@ final class GenerativeTests: VisionTestCase {
     wait(for: [expectation], timeout: 30.0)
   }
 
+  // MARK: - Foundation Models image input (iOS 27+)
+
+  func testGenerateTextFromImage_namesTheAnimal() throws {
+    try XCTSkipIf(!isIPhone, "Text generation is checked on an iPhone (pnpm test:device:ios)")
+    guard #available(iOS 27.0, *) else {
+      throw XCTSkip("Foundation Models image input requires iOS 27+")
+    }
+    let (cgImage, _, _) = try XCTUnwrap(loadFixture("animal.jpg"), "animal.jpg fixture should decode")
+
+    let expectation = XCTestExpectation(description: "Generate text from an image")
+    Task {
+      let result = await VisionModern.generateText(
+        prompt: "What animal is in this photo? Reply with one word.",
+        image: cgImage,
+        systemPrompt: nil
+      )
+      if let text = result?.lowercased() {
+        XCTAssertTrue(text.contains("dog") || text.contains("shepherd"), "animal.jpg is a German Shepherd, got: \(text)")
+      } else {
+        XCTFail("The on-device model should answer about the image on iOS 27")
+      }
+      expectation.fulfill()
+    }
+    wait(for: [expectation], timeout: 60.0)
+  }
+
   // MARK: - Speech Transcription (iOS 26+)
 
   func testTranscribeAudio_returnsNilForInvalidPath() throws {
@@ -112,59 +138,5 @@ final class GenerativeTests: VisionTestCase {
       expectation.fulfill()
     }
     wait(for: [expectation], timeout: 60.0)
-  }
-
-  // MARK: - Image Generation (iOS 18.4+)
-
-  func testGenerateImage_createsActualImageFile() throws {
-    try XCTSkipIf(!isIPhone, "Image generation is checked on an iPhone (pnpm test:device:ios)")
-    guard #available(iOS 18.4, *) else {
-      throw XCTSkip("ImageCreator requires iOS 18.4+")
-    }
-
-    let expectation = XCTestExpectation(description: "Generate image")
-    Task {
-      let result = await VisionModern.generateImage(prompt: "A red apple on a white table", style: "animation")
-      guard let result else {
-        XCTFail("ImageCreator should generate an image")
-        expectation.fulfill()
-        return
-      }
-
-      let path = result
-      XCTAssertTrue(FileManager.default.fileExists(atPath: path), "Generated image file should exist at: \(path)")
-
-      let data = (try? Data(contentsOf: URL(fileURLWithPath: path))) ?? Data()
-      XCTAssertGreaterThan(data.count, 1000, "Image file should be > 1KB, got \(data.count) bytes")
-
-      #if canImport(UIKit)
-      let image = UIImage(data: data)
-      XCTAssertNotNil(image, "Generated file should be a valid image")
-      XCTAssertGreaterThan(image!.size.width, 0, "Image should have positive width")
-      XCTAssertGreaterThan(image!.size.height, 0, "Image should have positive height")
-      #endif
-
-      try? FileManager.default.removeItem(atPath: path)
-      expectation.fulfill()
-    }
-    wait(for: [expectation], timeout: 120.0)
-  }
-
-  func testGenerateImage_supportsMultipleStyles() throws {
-    try XCTSkipIf(!isIPhone, "Image generation is checked on an iPhone (pnpm test:device:ios)")
-    guard #available(iOS 18.4, *) else {
-      throw XCTSkip("ImageCreator requires iOS 18.4+")
-    }
-
-    let expectation = XCTestExpectation(description: "Generate sketch image")
-    Task {
-      let result = await VisionModern.generateImage(prompt: "A cat sitting on a chair", style: "sketch")
-      if let path = result {
-        XCTAssertTrue(FileManager.default.fileExists(atPath: path))
-        try? FileManager.default.removeItem(atPath: path)
-      }
-      expectation.fulfill()
-    }
-    wait(for: [expectation], timeout: 120.0)
   }
 }

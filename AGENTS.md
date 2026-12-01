@@ -5,7 +5,7 @@ handle (Expo's `SharedRef<'image'>`: a `UIImage` on iOS, a `Bitmap` on
 Android):
 
 - `packages/expo-apple-ml`: Apple Vision, Foundation Models,
-  SpeechAnalyzer, Image Playground (iOS).
+  SpeechAnalyzer (iOS).
 - `packages/expo-ml-kit`: Google ML Kit image analysis (Android and iOS).
 - `packages/expo-image-ml-tools`: model inputs from an image handle (tensor,
   warp, sharpness, histogram), identical bytes on both platforms.

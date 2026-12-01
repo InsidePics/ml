@@ -1,103 +1,121 @@
 # InsidePics ML
 
-On-device machine learning for Expo and React Native apps: Apple
-Intelligence and Apple Vision, Google ML Kit, and the model-input tools
-between them, as small native modules that share one decoded image.
+[![expo-apple-ml](https://img.shields.io/npm/v/expo-apple-ml.svg?label=expo-apple-ml)](https://www.npmjs.com/package/expo-apple-ml)
+[![expo-ml-kit](https://img.shields.io/npm/v/expo-ml-kit.svg?label=expo-ml-kit)](https://www.npmjs.com/package/expo-ml-kit)
+[![expo-image-ml-tools](https://img.shields.io/npm/v/expo-image-ml-tools.svg?label=expo-image-ml-tools)](https://www.npmjs.com/package/expo-image-ml-tools)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-| Package                                               | What                                                                                  | Platforms             |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------- | --------------------- |
-| [`expo-apple-ml`](packages/expo-apple-ml)             | Apple Intelligence: Foundation Models, Apple Vision, SpeechAnalyzer, Image Playground | iOS                   |
-| [`expo-ml-kit`](packages/expo-ml-kit)                 | Google ML Kit: text, labels, barcodes, poses, objects, entities, faces                | Android, iOS (device) |
-| [`expo-image-ml-tools`](packages/expo-image-ml-tools) | Model inputs from an image: tensors, face alignment, sharpness, histograms            | Android, iOS          |
+**On-device ML for Expo and React Native.** Apple Intelligence's on-device
+LLM, Apple Vision and Google ML Kit, plus the tools to feed your own models,
+as small native modules that share one decoded image. Everything runs on the
+phone: no server, no API key, nothing sent over the network.
+
+```ts
+import AppleML from 'expo-apple-ml';
+
+if (AppleML.isFoundationModelAvailable()) {
+  const reply = await AppleML.generateText(
+    'Suggest a title for a photo of a foggy harbour.'
+  );
+}
+```
+
+| Package                                               | What                                                                                                   | Platforms                                 |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ----------------------------------------- |
+| [`expo-apple-ml`](packages/expo-apple-ml)             | Apple Foundation Models (on-device LLM), Apple Vision, SpeechAnalyzer                                  | iOS                                       |
+| [`expo-ml-kit`](packages/expo-ml-kit)                 | Google ML Kit: text, labels, barcodes, faces, poses, objects, translation, Smart Reply, Gemini Nano, … | Android, iOS (devices, not the simulator) |
+| [`expo-image-ml-tools`](packages/expo-image-ml-tools) | Inputs for your own models: tensors, face alignment, sharpness, histograms                             | Android, iOS                              |
+
+## Why
+
+Most React Native ML libraries each take their own image (a URI, a base64
+string, a camera frame), decode it again, and stop at the model's output.
+Running several models over one photo means paying for that decode each time.
+These packages instead:
+
+- **One image, every model.** Decode a photo once into an Expo image handle
+  and pass it to Apple Vision, ML Kit and your own model. The pixels stay
+  native and never cross into JavaScript.
+- **Same results shape on both platforms.** ML Kit's faces come back in Apple
+  Vision's `FaceObservation` shape, so one face pipeline handles both
+  detectors.
+- **Your own models, same inputs on both platforms.** `toTensor`, `warp` and
+  friends do the resize, crop, normalization and face alignment natively,
+  with the same arithmetic on Android and iOS (checked bit for bit against a
+  recorded reference).
+- **Apple Intelligence from Expo.** Foundation Models and SpeechAnalyzer,
+  availability-gated: on older iOS or unsupported hardware they resolve to
+  `null` instead of throwing.
+- **Opt-in ML Kit.** A config plugin links only the ML Kit features you list,
+  so you don't ship models you don't use.
+
+## Install
+
+```sh
+npx expo install expo-apple-ml expo-ml-kit expo-image-ml-tools expo-image-manipulator
+```
+
+Install only the packages you need. They are native modules, so they need a
+[development build](https://docs.expo.dev/develop/development-builds/introduction/)
+and don't run in Expo Go. `expo-ml-kit` also takes a config plugin entry
+naming its features; see [its README](packages/expo-ml-kit#install).
+
+Requirements: Expo SDK 57; iOS 16.4+ (Foundation Models and SpeechAnalyzer
+need iOS 26 and Apple Intelligence hardware); Android `minSdkVersion` 26
+(the ML Kit plugin sets it).
 
 ## One image, every model
 
-Each module takes an Expo image handle (`SharedRef<'image'>`, exported as
-`ImageRef`). Decode a photo once, upright, and hand the same handle to every
-model; the pixels stay native and never cross into JavaScript:
-
 ```ts
 import { ImageManipulator } from 'expo-image-manipulator';
+import AppleML from 'expo-apple-ml';
 import * as MlKit from 'expo-ml-kit';
 import { toTensor } from 'expo-image-ml-tools';
 
+// Decode once, upright. Every module below reads the same native pixels.
 const photo = await ImageManipulator.manipulate(uri).renderAsync();
 try {
-  const scene = await MlKit.analyzeImage(photo, ['mlKitLabels', 'mlKitText']);
-  const clip = await toTensor(photo, { width: 256, height: 256 });
+  const lines = await AppleML.recognizeText(photo); // Apple Vision OCR
+  const faces = await MlKit.detectFaces(photo); // Google ML Kit, in Vision's face shape
+  const input = await toTensor(photo, {
+    width: 224,
+    height: 224,
+    mean: [0.485, 0.456, 0.406],
+    std: [0.229, 0.224, 0.225],
+  }); // Float32Array, NCHW, ready for your own model
+
+  const text = lines.map((line) => line.candidates[0]?.string).join(' ');
+  const caption = await AppleML.generateText(
+    `Write a one-line caption for a photo with ${faces.length} people and the text "${text}".`
+  ); // null where Apple Intelligence is unavailable
 } finally {
   photo.release();
 }
 ```
 
-Nothing here knows any app's models: sizes, means, face templates and model
-files are the caller's.
+Each package's README has its full API: [`expo-apple-ml`](packages/expo-apple-ml),
+[`expo-ml-kit`](packages/expo-ml-kit),
+[`expo-image-ml-tools`](packages/expo-image-ml-tools).
 
-## Developing
+## Tested on real devices
 
-```sh
-pnpm install
-pnpm gate                                  # lint, format, types, TS, Kotlin (JVM), Swift (macOS)
-pnpm test:device:ios <udid> <team>         # every package's XCTests on an iPhone
-pnpm test:android [serial]                 # every package's instrumented tests on an emulator
-pnpm test:api:ios <udid> <team>            # the JS API through Expo's bridge, on an iPhone
-pnpm test:api:android                      # the same on Android
-```
+Simulators can't run ML Kit or the Neural Engine, so every pull request that
+touches native code runs each package's XCTests on a physical iPhone and its
+instrumented tests on an Android emulator, against shared photo fixtures with
+recorded expected results. A release can't publish without those passing.
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-`AGENTS.md` holds the rules (300-line files, `pnpm add` only, feature branch
-and PR). The emulator needs `hw.gps=no` and software rendering; see the header
-of `scripts/test-android.sh`.
+## Status
 
-A full, clean, passing device run posts its result to GitHub as the commit
-status `device/ios` or `device/android`. For a run made before the commit was
-pushed, push and run `bash scripts/report-device-results.sh <ios|android> <sha>`.
+All three packages are 0.x: the API may still change between minor versions,
+and breaking changes are marked in the commit history.
 
-## Releasing
+## Contributing
 
-Packages are published to npm by GitHub Actions, never from a laptop:
-
-1. Bump the package's `version` in a PR and merge it to `main`.
-2. Only if the release changes `expo-ml-kit`'s or `expo-apple-ml`'s iOS code
-   since that package's previous tag: run `pnpm test:device:ios` on that
-   `main` commit (it posts `device/ios`). Nothing in the cloud runs ML Kit or
-   Apple's models on an iPhone.
-3. Tag the commit `<package directory>@<version>` and push the tag:
-
-   ```sh
-   git tag expo-ml-kit@0.2.0 <sha> && git push origin expo-ml-kit@0.2.0
-   ```
-
-`.github/workflows/publish.yml` then checks that the tag matches the version
-and the commit is on `main` (`scripts/release-check.sh`). If the release
-changes the package's Android code, it runs the Android suites on an emulator
-in GitHub Actions; if it changes ML Kit or Apple iOS code, it requires the
-iPhone run. Then it runs the gate (Swift tests on macOS included), builds the
-package and publishes it. npm trusts the workflow (trusted
-publishing), so there is no token, and every version carries provenance: a
-signed link to the commit that built it.
-
-**A new package** must exist on npm before npm can trust the workflow for it,
-so its first version is the one manual publish, by a maintainer, from a clean
-`main`:
-
-```sh
-cd packages/<package> && CI=1 pnpm build && npm publish
-```
-
-Then, on npmjs.com, the package's Settings → Trusted Publisher: GitHub
-Actions, repository `InsidePics/ml`, workflow `publish.yml`.
-
-**`expo-apple-ml`** was `@insidepics/expo-apple-intelligence` (0.1.0–0.3.1),
-published from the archived `InsidePics/expo-apple-intelligence` repository.
-From 0.4.0 it is built here under its new name; the old package is
-deprecated with a pointer to this one.
-
-## Fixtures
-
-The native tests share `fixtures/`. They are not covered by this
-repository's MIT licence: each file's source, author and licence are in
-[`fixtures/FIXTURES.md`](fixtures/FIXTURES.md).
+[CONTRIBUTING.md](CONTRIBUTING.md) covers the gates, device test runs and
+releases.
 
 ## Licence
 
-MIT © INSP LLC, except `fixtures/` (see above).
+MIT © INSP LLC, except `fixtures/`, whose files keep their own licences (see
+[`fixtures/FIXTURES.md`](fixtures/FIXTURES.md)).

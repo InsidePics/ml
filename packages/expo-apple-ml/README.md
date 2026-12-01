@@ -8,8 +8,7 @@
 Native apps.** One native module for the Apple Intelligence on-device
 language model (Foundation Models), Apple Vision (OCR, face detection, image
 classification, barcodes and QR codes, body and hand pose, animals, document
-recognition, aesthetics), SpeechAnalyzer speech-to-text, and Image Playground
-image generation.
+recognition, aesthetics) and SpeechAnalyzer speech-to-text.
 
 All processing runs locally on the iPhone, iPad or Mac. Nothing is sent to
 the network, and no API key is needed. Features that depend on newer OS
@@ -17,6 +16,9 @@ releases or on Apple Intelligence hardware are availability-gated at
 runtime: when a capability is unavailable (older OS, unsupported hardware,
 Apple Intelligence turned off, or the model not yet downloaded), the call
 resolves to `null` rather than throwing, so you can degrade gracefully.
+
+Image Playground's `generateImage` is gone: Apple discontinued
+`ImageCreator`, and it no longer works on iOS 27.
 
 Formerly `@insidepics/expo-apple-intelligence` (0.1.0–0.3.1), which is
 deprecated in favour of this package.
@@ -48,27 +50,24 @@ Grouped by the Apple framework that backs each capability, with the minimum OS v
 ### Foundation Models — on-device LLM (iOS 26.0+)
 
 - **Availability check** and **text generation** against Apple's on-device `SystemLanguageModel`, with an optional system prompt.
+- **Questions about an image** (iOS 27.0+ / macOS 27.0+): the image handle goes to the model as an image attachment, beside your prompt. Needs a model that takes images; building it needs Xcode 27.
 
 ### Speech — transcription (iOS 26.0+)
 
 - **Audio transcription** of a local audio file via `SpeechAnalyzer` / `SpeechTranscriber`, with an optional BCP-47 locale.
-
-### Image Playground — image generation (iOS 18.4+)
-
-- **Text-to-image generation** via `ImageCreator`, in `animation`, `illustration`, or `sketch` styles; returns a path to the generated JPEG.
 
 ## Requirements
 
 - **iOS deployment target: 16.4** (macOS 13.0). This is the floor enforced by the podspec.
 - **Availability-gated features.** The 16.4 floor only covers the classic Vision requests. Newer capabilities are gated at runtime:
   - Aesthetics → iOS 18.0 / macOS 15.0
-  - Image generation (Image Playground) → iOS 18.4
   - Foundation Models, Speech transcription, lens-smudge, document recognition → iOS 26.0 / macOS 26.0
+  - Foundation Models image input (`generateTextFromImage`) → iOS 27.0 / macOS 27.0, built with Xcode 27
   - On older OS versions these calls resolve to `null` instead of throwing.
 - **Custom dev client / prebuild required.** This is a native module — it does **not** run in Expo Go. You must use a [development build](https://docs.expo.dev/develop/development-builds/introduction/) (or a bare/prebuild workflow) and rebuild the native app after installing.
 - **Platforms:** `apple` (`ios` + `macos`), per `expo-module.config.json`.
 
-> Note: many features (Foundation Models, Image Playground, document recognition) also require Apple Intelligence-capable hardware and that the relevant on-device models have been downloaded. Always check the return value for `null`.
+> Note: many features (Foundation Models, document recognition) also require Apple Intelligence-capable hardware and that the relevant on-device models have been downloaded. Always check the return value for `null`.
 
 ## Installation
 
@@ -118,13 +117,14 @@ if (ExpoAppleIntelligence.isFoundationModelAvailable()) {
     'You are a concise assistant.' // optional system prompt
   );
   console.log(reply);
-}
 
-// 4. Text-to-image (iOS 18.4+). Returns a file path, or null when unavailable.
-const imagePath = await ExpoAppleIntelligence.generateImage(
-  'a fox reading a book',
-  'illustration'
-);
+  // 4. Ask about the image itself (iOS 27+). Null where the model takes no images.
+  const caption = await ExpoAppleIntelligence.generateTextFromImage(
+    photo,
+    'Write a one-line caption for this photo.'
+  );
+  console.log(caption);
+}
 
 // Free the decoded pixels when done (they are also freed when collected).
 photo.release();
@@ -138,27 +138,27 @@ Image functions take an Expo image handle (`SharedRef<'image'>`, exported as
 
 The default export is the native module. Every image method takes an image handle (`ImageRef`); audio takes a path. Vision coordinates are normalized (0–1) with a bottom-left origin, exactly as Apple returns them; face landmark points are normalized to the face bounding box. Images are analyzed upright: a handle's orientation is applied first (expo-image-manipulator's are upright already), so every coordinate and `imageWidth`/`imageHeight` is in the frame a viewer shows.
 
-| Function                     | Signature                                                                                        | Description                                                                                                                     | Min OS / Framework                            |
-| ---------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| `analyzeImage`               | `(image: ImageRef) => Promise<ImageAnalysisResult>`                                              | Runs all available Vision analyses in one pass (most efficient). Includes iOS 26 lens-smudge & document results when available. | iOS 16.4 (Vision); richer fields gated higher |
-| `detectFaces`                | `(image: ImageRef) => Promise<FaceObservation[]>`                                                | Face detection with landmarks, roll/yaw/pitch, and capture quality.                                                             | iOS 16.4 / Vision                             |
-| `recognizeText`              | `(image: ImageRef) => Promise<TextObservation[]>`                                                | Accurate-level OCR; up to 10 candidates per observation.                                                                        | iOS 16.4 / Vision                             |
-| `classifyImage`              | `(image: ImageRef) => Promise<ClassificationObservation[]>`                                      | Full unfiltered image classification.                                                                                           | iOS 16.4 / Vision                             |
-| `detectBarcodes`             | `(image: ImageRef) => Promise<BarcodeObservation[]>`                                             | Barcode & QR detection with symbology, payload, corner points.                                                                  | iOS 16.4 / Vision                             |
-| `detectBodyPoses`            | `(image: ImageRef) => Promise<BodyPoseObservation[]>`                                            | Human body pose detection (named joints).                                                                                       | iOS 16.4 / Vision                             |
-| `detectHandPoses`            | `(image: ImageRef) => Promise<HandPoseObservation[]>`                                            | Hand pose detection (up to 4 hands).                                                                                            | iOS 16.4 / Vision                             |
-| `generateFeaturePrint`       | `(image: ImageRef) => Promise<FeaturePrintResult \| null>`                                       | Image similarity feature-print vector.                                                                                          | iOS 16.4 / Vision                             |
-| `detectSaliency`             | `(image: ImageRef) => Promise<SaliencyResult \| null>`                                           | Attention-based and objectness-based salient regions.                                                                           | iOS 16.4 / Vision                             |
-| `detectAnimals`              | `(image: ImageRef) => Promise<AnimalObservation[]>`                                              | Animal detection with all labels.                                                                                               | iOS 16.4 / Vision                             |
-| `detectRectangles`           | `(image: ImageRef) => Promise<RectangleObservation[]>`                                           | Rectangle detection with corner points (max 10).                                                                                | iOS 16.4 / Vision                             |
-| `detectHorizon`              | `(image: ImageRef) => Promise<HorizonResult \| null>`                                            | Horizon angle in radians.                                                                                                       | iOS 16.4 / Vision                             |
-| `calculateAesthetics`        | `(image: ImageRef) => Promise<AestheticsResult \| null>`                                         | Aesthetic quality score + utility-image flag. Returns `null` on older OS.                                                       | iOS 18.0 / macOS 15.0 — Vision                |
-| `generateImage`              | `(prompt: string, style?: 'animation' \| 'illustration' \| 'sketch') => Promise<string \| null>` | Text-to-image; returns a path to the generated JPEG, or `null`.                                                                 | iOS 18.4 / ImagePlayground                    |
-| `detectLensSmudge`           | `(image: ImageRef) => Promise<LensSmudgeResult \| null>`                                         | Lens smudge confidence. Returns `null` on older OS.                                                                             | iOS 26.0 / macOS 26.0 — Vision                |
-| `recognizeDocument`          | `(image: ImageRef) => Promise<DocumentRecognitionResult \| null>`                                | Structured document recognition (paragraphs, tables, lists, barcodes, detected data).                                           | iOS 26.0 / macOS 26.0 — Vision                |
-| `isFoundationModelAvailable` | `() => boolean`                                                                                  | Synchronous check for on-device Foundation Model availability.                                                                  | iOS 26.0 / FoundationModels                   |
-| `generateText`               | `(prompt: string, systemPrompt?: string) => Promise<string \| null>`                             | On-device LLM text generation with an optional system prompt.                                                                   | iOS 26.0 / FoundationModels                   |
-| `transcribeAudio`            | `(audioPath: string, locale?: string) => Promise<TranscriptionResult \| null>`                   | Transcribe a local audio file; optional BCP-47 locale.                                                                          | iOS 26.0 / Speech (SpeechAnalyzer)            |
+| Function                     | Signature                                                                             | Description                                                                                                                     | Min OS / Framework                            |
+| ---------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `analyzeImage`               | `(image: ImageRef) => Promise<ImageAnalysisResult>`                                   | Runs all available Vision analyses in one pass (most efficient). Includes iOS 26 lens-smudge & document results when available. | iOS 16.4 (Vision); richer fields gated higher |
+| `detectFaces`                | `(image: ImageRef) => Promise<FaceObservation[]>`                                     | Face detection with landmarks, roll/yaw/pitch, and capture quality.                                                             | iOS 16.4 / Vision                             |
+| `recognizeText`              | `(image: ImageRef) => Promise<TextObservation[]>`                                     | Accurate-level OCR; up to 10 candidates per observation.                                                                        | iOS 16.4 / Vision                             |
+| `classifyImage`              | `(image: ImageRef) => Promise<ClassificationObservation[]>`                           | Full unfiltered image classification.                                                                                           | iOS 16.4 / Vision                             |
+| `detectBarcodes`             | `(image: ImageRef) => Promise<BarcodeObservation[]>`                                  | Barcode & QR detection with symbology, payload, corner points.                                                                  | iOS 16.4 / Vision                             |
+| `detectBodyPoses`            | `(image: ImageRef) => Promise<BodyPoseObservation[]>`                                 | Human body pose detection (named joints).                                                                                       | iOS 16.4 / Vision                             |
+| `detectHandPoses`            | `(image: ImageRef) => Promise<HandPoseObservation[]>`                                 | Hand pose detection (up to 4 hands).                                                                                            | iOS 16.4 / Vision                             |
+| `generateFeaturePrint`       | `(image: ImageRef) => Promise<FeaturePrintResult \| null>`                            | Image similarity feature-print vector.                                                                                          | iOS 16.4 / Vision                             |
+| `detectSaliency`             | `(image: ImageRef) => Promise<SaliencyResult \| null>`                                | Attention-based and objectness-based salient regions.                                                                           | iOS 16.4 / Vision                             |
+| `detectAnimals`              | `(image: ImageRef) => Promise<AnimalObservation[]>`                                   | Animal detection with all labels.                                                                                               | iOS 16.4 / Vision                             |
+| `detectRectangles`           | `(image: ImageRef) => Promise<RectangleObservation[]>`                                | Rectangle detection with corner points (max 10).                                                                                | iOS 16.4 / Vision                             |
+| `detectHorizon`              | `(image: ImageRef) => Promise<HorizonResult \| null>`                                 | Horizon angle in radians.                                                                                                       | iOS 16.4 / Vision                             |
+| `calculateAesthetics`        | `(image: ImageRef) => Promise<AestheticsResult \| null>`                              | Aesthetic quality score + utility-image flag. Returns `null` on older OS.                                                       | iOS 18.0 / macOS 15.0 — Vision                |
+| `detectLensSmudge`           | `(image: ImageRef) => Promise<LensSmudgeResult \| null>`                              | Lens smudge confidence. Returns `null` on older OS.                                                                             | iOS 26.0 / macOS 26.0 — Vision                |
+| `recognizeDocument`          | `(image: ImageRef) => Promise<DocumentRecognitionResult \| null>`                     | Structured document recognition (paragraphs, tables, lists, barcodes, detected data).                                           | iOS 26.0 / macOS 26.0 — Vision                |
+| `isFoundationModelAvailable` | `() => boolean`                                                                       | Synchronous check for on-device Foundation Model availability.                                                                  | iOS 26.0 / FoundationModels                   |
+| `generateText`               | `(prompt: string, systemPrompt?: string) => Promise<string \| null>`                  | On-device LLM text generation with an optional system prompt.                                                                   | iOS 26.0 / FoundationModels                   |
+| `generateTextFromImage`      | `(image: ImageRef, prompt: string, systemPrompt?: string) => Promise<string \| null>` | Asks the on-device LLM about an image; null below iOS 27 or where the model takes no images.                                    | iOS 27.0 / FoundationModels                   |
+| `transcribeAudio`            | `(audioPath: string, locale?: string) => Promise<TranscriptionResult \| null>`        | Transcribe a local audio file; optional BCP-47 locale.                                                                          | iOS 26.0 / Speech (SpeechAnalyzer)            |
 
 All result types (`FaceObservation`, `TextObservation`, `ImageAnalysisResult`, `DocumentRecognitionResult`, etc.) are exported from the package entry point.
 
@@ -168,7 +168,6 @@ All result types (`FaceObservation`, `TextObservation`, `ImageAnalysisResult`, `
 | -------------------------------------------------------------------------------------------------------------------------- | ------- | --------- | ------------------------------------------- |
 | Faces, text, classification, barcodes, body/hand pose, feature print, saliency, animals, rectangles, horizon, pixel decode | 15.1    | 13.0      | Vision                                      |
 | Image aesthetics score                                                                                                     | 18.0    | 15.0      | Vision                                      |
-| Text-to-image generation                                                                                                   | 18.4    | —         | ImagePlayground                             |
 | Foundation Models availability + text generation                                                                           | 26.0    | —         | FoundationModels                            |
 | Speech transcription                                                                                                       | 26.0    | —         | Speech (SpeechAnalyzer / SpeechTranscriber) |
 | Lens smudge detection                                                                                                      | 26.0    | 26.0      | Vision                                      |

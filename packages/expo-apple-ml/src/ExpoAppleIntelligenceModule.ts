@@ -77,17 +77,19 @@ declare class ExpoAppleIntelligenceModule extends NativeModule<ExpoAppleIntellig
   /** Generate text using on-device Foundation Model (iOS 26+ only) */
   generateText(prompt: string, systemPrompt?: string): Promise<string | null>;
 
+  /** Ask the on-device Foundation Model about an image (iOS 27+/macOS 27+,
+   *  on a model that takes images; returns null otherwise) */
+  generateTextFromImage(
+    image: ImageRef,
+    prompt: string,
+    systemPrompt?: string
+  ): Promise<string | null>;
+
   /** Transcribe audio file to text (iOS 26+ only) */
   transcribeAudio(
     audioPath: string,
     locale?: string
   ): Promise<TranscriptionResult | null>;
-
-  /** Generate image from text prompt using ImagePlayground (iOS 18.4+ only) */
-  generateImage(
-    prompt: string,
-    style?: 'animation' | 'illustration' | 'sketch'
-  ): Promise<string | null>;
 }
 
 export default requireNativeModule<ExpoAppleIntelligenceModule>(
