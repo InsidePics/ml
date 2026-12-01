@@ -82,12 +82,6 @@ declare class ExpoAppleIntelligenceModule extends NativeModule<ExpoAppleIntellig
     audioPath: string,
     locale?: string
   ): Promise<TranscriptionResult | null>;
-
-  /** Generate image from text prompt using ImagePlayground (iOS 18.4+ only) */
-  generateImage(
-    prompt: string,
-    style?: 'animation' | 'illustration' | 'sketch'
-  ): Promise<string | null>;
 }
 
 export default requireNativeModule<ExpoAppleIntelligenceModule>(

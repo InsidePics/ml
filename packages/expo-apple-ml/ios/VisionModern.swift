@@ -14,10 +14,6 @@ import FoundationModels
 import Speech
 #endif
 
-#if canImport(ImagePlayground)
-import ImagePlayground
-#endif
-
 /// iOS 18+/macOS 15+ and iOS 26+/macOS 26+ Vision APIs (Swift-native, async/await).
 enum VisionModern {
 
@@ -187,48 +183,6 @@ enum VisionModern {
 
       if segments.isEmpty { return nil }
       return ["segments": segments]
-    } catch {
-      return nil
-    }
-    #else
-    return nil
-    #endif
-  }
-
-  // MARK: - Image Generation (iOS 18.4+)
-
-  @available(iOS 18.4, *)
-  static func generateImage(prompt: String, style: String?) async -> String? {
-    #if canImport(ImagePlayground)
-    do {
-      let creator = try await ImageCreator()
-
-      let imageStyle: ImagePlaygroundStyle
-      switch style {
-      case "illustration": imageStyle = .illustration
-      case "sketch": imageStyle = .sketch
-      default: imageStyle = .animation
-      }
-
-      var resultImage: CGImage? = nil
-      for try await image in creator.images(for: [.text(prompt)], style: imageStyle, limit: 1) {
-        resultImage = image.cgImage
-        break
-      }
-
-      guard let cgImage = resultImage else { return nil }
-
-      let fileName = UUID().uuidString + ".jpg"
-      let filePath = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
-
-      #if canImport(UIKit)
-      guard let data = UIImage(cgImage: cgImage).jpegData(compressionQuality: 0.9) else { return nil }
-      try data.write(to: filePath)
-      #else
-      return nil
-      #endif
-
-      return filePath.path
     } catch {
       return nil
     }

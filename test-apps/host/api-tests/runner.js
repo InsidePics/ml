@@ -69,12 +69,12 @@ function withTimeout(run) {
 }
 
 /** Every registered test, one at a time; a failure never stops the rest.
- *  `onProgress` gets the results so far after each test. */
+ *  `onProgress` gets the results so far before each test, and is awaited. */
 export async function runAll(onProgress = () => {}) {
   const results = [];
   for (const { name, run } of tests) {
     const started = Date.now();
-    onProgress(results, name);
+    await onProgress(results, name);
     try {
       await withTimeout(run);
       results.push({ name, passed: true, ms: Date.now() - started });
