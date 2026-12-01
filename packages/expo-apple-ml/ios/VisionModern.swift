@@ -131,22 +131,35 @@ enum VisionModern {
   static func generateText(prompt: String, systemPrompt: String?) async -> String? {
     #if canImport(FoundationModels)
     guard SystemLanguageModel.default.availability == .available else { return nil }
-    do {
-      let session: LanguageModelSession
-      if let systemPrompt = systemPrompt {
-        session = LanguageModelSession(instructions: systemPrompt)
-      } else {
-        session = LanguageModelSession()
-      }
-      let response = try await session.respond(to: prompt)
-      return response.content
-    } catch {
-      return nil
-    }
+    return await respond(Prompt(prompt), systemPrompt: systemPrompt)
     #else
     return nil
     #endif
   }
+
+  /// `prompt` about `image` (upright), answered by the on-device model. Needs
+  /// iOS 27 / macOS 27 and a model that takes images (`.vision`); nil
+  /// otherwise. Built only by a Swift 6.4 compiler (Xcode 27), whose SDK has
+  /// image attachments.
+  @available(iOS 26.0, macOS 26.0, *)
+  static func generateText(prompt: String, image: CGImage, systemPrompt: String?) async -> String? {
+    #if canImport(FoundationModels) && compiler(>=6.4)
+    guard #available(iOS 27.0, macOS 27.0, *) else { return nil }
+    let model = SystemLanguageModel.default
+    guard model.availability == .available, model.capabilities.contains(.vision) else { return nil }
+    return await respond(Prompt { FoundationModels.Attachment(image); prompt }, systemPrompt: systemPrompt)
+    #else
+    return nil
+    #endif
+  }
+
+  #if canImport(FoundationModels)
+  @available(iOS 26.0, *)
+  private static func respond(_ prompt: Prompt, systemPrompt: String?) async -> String? {
+    let session = LanguageModelSession(instructions: systemPrompt)
+    return try? await session.respond(to: prompt).content
+  }
+  #endif
 
   // MARK: - Speech Transcription (iOS 26+)
 

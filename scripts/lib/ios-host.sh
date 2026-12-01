@@ -46,3 +46,16 @@ ${declared}|" ios/Podfile
 fi
 (cd ios && pod install)
 
+# Built with the iOS 27 SDK, an app without the UIScene lifecycle does not
+# launch, and CocoaPods' generated test host has none: give it one scene
+# configuration (no scene delegate; the tests show no UI).
+scene=":UIApplicationSceneManifest"
+role="$scene:UISceneConfigurations:UIWindowSceneSessionRoleApplication"
+for plist in ios/Pods/AppHost-*/AppHost-*-Info.plist; do
+  /usr/libexec/PlistBuddy -c "Delete $scene" "$plist" 2>/dev/null || true
+  /usr/libexec/PlistBuddy -c "Add $scene dict" \
+    -c "Add $scene:UIApplicationSupportsMultipleScenes bool false" \
+    -c "Add $scene:UISceneConfigurations dict" \
+    -c "Add $role array" -c "Add $role:0 dict" \
+    -c "Add $role:0:UISceneConfigurationName string Default" "$plist"
+done

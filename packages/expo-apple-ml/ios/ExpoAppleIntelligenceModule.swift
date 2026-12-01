@@ -179,6 +179,18 @@ public class ExpoAppleIntelligenceModule: Module {
       }
     }
 
+    AsyncFunction("generateTextFromImage") {
+      (image: SharedRef<UIImage>, prompt: String, systemPrompt: String?, promise: Promise) in
+      guard #available(iOS 26.0, *) else { return promise.resolve(nil) }
+      guard let cgImage = VisionHelpers.upright(image.ref) else {
+        return promise.reject("ERR_IMAGE", "The image has no pixels to read")
+      }
+      Task {
+        let result = await VisionModern.generateText(prompt: prompt, image: cgImage, systemPrompt: systemPrompt)
+        promise.resolve(result)
+      }
+    }
+
     // MARK: - Speech Transcription (iOS 26+)
 
     AsyncFunction("transcribeAudio") { (audioPath: String, locale: String?, promise: Promise) in

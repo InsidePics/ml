@@ -2,7 +2,7 @@ import XCTest
 import Vision
 @testable import ExpoAppleIntelligence
 
-/// Foundation Models, speech and image generation: a device with Apple Intelligence.
+/// Foundation Models (text and image prompts) and speech: a device with Apple Intelligence.
 final class GenerativeTests: VisionTestCase {
 
   // MARK: - Foundation Models (iOS 26+)
@@ -61,6 +61,32 @@ final class GenerativeTests: VisionTestCase {
       expectation.fulfill()
     }
     wait(for: [expectation], timeout: 30.0)
+  }
+
+  // MARK: - Foundation Models image input (iOS 27+)
+
+  func testGenerateTextFromImage_namesTheAnimal() throws {
+    try XCTSkipIf(!isIPhone, "Text generation is checked on an iPhone (pnpm test:device:ios)")
+    guard #available(iOS 27.0, *) else {
+      throw XCTSkip("Foundation Models image input requires iOS 27+")
+    }
+    let (cgImage, _, _) = try XCTUnwrap(loadFixture("animal.jpg"), "animal.jpg fixture should decode")
+
+    let expectation = XCTestExpectation(description: "Generate text from an image")
+    Task {
+      let result = await VisionModern.generateText(
+        prompt: "What animal is in this photo? Reply with one word.",
+        image: cgImage,
+        systemPrompt: nil
+      )
+      if let text = result?.lowercased() {
+        XCTAssertTrue(text.contains("dog") || text.contains("shepherd"), "animal.jpg is a German Shepherd, got: \(text)")
+      } else {
+        XCTFail("The on-device model should answer about the image on iOS 27")
+      }
+      expectation.fulfill()
+    }
+    wait(for: [expectation], timeout: 60.0)
   }
 
   // MARK: - Speech Transcription (iOS 26+)
