@@ -1,6 +1,6 @@
 {
   "name": "expo-apple-ml",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Apple Intelligence for Expo and React Native: on-device Apple Vision, Foundation Models (the Apple Intelligence LLM) and SpeechAnalyzer, from one decoded image.",
   "main": "build/index.js",
   "types": "build/index.d.ts",
@@ -32,8 +32,6 @@
     "speech-to-text",
     "speech-analyzer",
     "transcription",
-    "image-playground",
-    "image-generation",
     "machine-learning",
     "coreml"
   ],
