@@ -57,21 +57,17 @@ object EntityAnalyzer {
     extractors.getOrPut(language) { EntityExtraction.getClient(EntityExtractorOptions.Builder(model(language)).build()) }
   }
 
-  /** Each language's download and whether it waits for Wi-Fi: started once,
-   *  again after one fails, and again on any network when a caller asks for
-   *  that while the one in flight still waits for Wi-Fi. */
-  private val downloads = mutableMapOf<String, Pair<Task<Void?>, Boolean>>()
+  /** Each language's download, started once and again only after one fails. */
+  private val downloads = mutableMapOf<String, Task<Void?>>()
 
   /** `language`'s model download (Wi-Fi only unless `wifiOnly` is false),
-   *  the one in flight if it serves. `Void?`: the task's result is null,
+   *  the one in flight if there is one. `Void?`: the task's result is null,
    *  and a Kotlin `Void` would fail [MlKitCalls.settle]'s null check. */
   fun download(language: String, wifiOnly: Boolean = true): Task<Void?> = synchronized(downloads) {
-    downloads[language]?.let { (task, waitsForWifi) ->
-      val failed = task.isComplete && !task.isSuccessful
-      if (!failed && (task.isComplete || wifiOnly || !waitsForWifi)) return task
-    }
+    val running = downloads[language]
+    if (running != null && !(running.isComplete && !running.isSuccessful)) return running
     val conditions = DownloadConditions.Builder().apply { if (wifiOnly) requireWifi() }.build()
-    extractor(language).downloadModelIfNeeded(conditions).also { downloads[language] = it to wifiOnly }
+    extractor(language).downloadModelIfNeeded(conditions).also { downloads[language] = it }
   }
 
   /**
